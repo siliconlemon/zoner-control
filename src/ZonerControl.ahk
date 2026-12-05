@@ -70,8 +70,7 @@ global LC := {main: 0, photo: 0, browser: 0, list: 0, t: 0}   ; layout cache (hw
 global S := {paused: false, padIdx: -1, lastScan: -100000, prevB: 0, lastTick: A_TickCount
     , viewDown: false, viewUsed: false, viewT0: 0
     , rep: Map(), lsAcc: 0, lsOn: false
-    , trig: Map("L", {on: false, next: 0, pend: false, pendT: 0, dbl: false}
-              , "R", {on: false, next: 0, pend: false, pendT: 0, dbl: false})
+    , trig: Map("L", {on: false, next: 0}, "R", {on: false, next: 0})
     , drag: {state: 0, fx: 0, fy: 0, moved: 0, zero: 0, dirx: 1, diry: 0, rect: 0, cx: 0, cy: 0}
     , mouseHeld: false, savedCur: 0, lastSet: 0, lastMouseAct: 0
     , seenZoner: false, startTick: A_TickCount, lastWarn: Map()
@@ -141,7 +140,6 @@ LoadConfig() {
     C.TrigDelayMs    := N("Triggers", "RepeatDelayMs", 350)
     C.TrigMinRate    := N("Triggers", "MinRatePerSec", 3)
     C.TrigMaxRate    := N("Triggers", "MaxRatePerSec", 12)
-    C.DoublePressMs  := N("Triggers", "DoublePressMs", 250)
     C.UseCalibrated  := N("Points", "UseCalibrated", 0)
     C.Points := Map()
     for key in ["SingleList", "SinglePhoto", "DualList", "DualPhoto"] {
@@ -151,7 +149,7 @@ LoadConfig() {
     }
     ; Button bindings. Defaults: face buttons = color tags matching the button colors
     ; (X = To Do purple), View + face buttons = stars.
-    defB := Map("A", "tag3", "B", "tag1", "Y", "tag2", "X", "tag5", "L3", "tag0"
+    defB := Map("A", "tag3", "B", "tag1", "Y", "tag2", "X", "tag5", "R3", "photo_click", "L3", "tag0"
         , "Menu", "discard", "LB", "prev", "RB", "next"
         , "Up", "up", "Down", "down", "Left", "left", "Right", "right", "Share", "full_preview")
     defL := Map("A", "star5", "Y", "star4", "X", "star3", "B", "star2", "Menu", "pause"
@@ -164,8 +162,6 @@ LoadConfig() {
     }
     C.TriggerR := R("Triggers", "RT", "zoom_in")
     C.TriggerL := R("Triggers", "LT", "zoom_out")
-    C.DoubleR  := R("Triggers", "DoubleRT", "photo_click")
-    C.DoubleL  := R("Triggers", "DoubleLT", "photo_click")
 }
 
 ; INI helpers. Values may carry a trailing "; comment".
@@ -624,7 +620,7 @@ ReleaseAll(why) {
     S.lsAcc := 0, S.lsOn := false
     S.rep := Map()
     for side in ["L", "R"]
-        t := S.trig[side], t.on := false, t.pend := false, t.dbl := false
+        S.trig[side].on := false
 }
 
 ; -----------------------------------------------------------------------------
@@ -902,39 +898,21 @@ Zoom(zoomIn, why) {
     WheelAt(pt, zoomIn, 1, why (zoomIn ? " zoom in" : " zoom out"))
 }
 
-; Triggers. With a double press binding, the first squeeze holds its action for
-; DoublePressMs: a second squeeze inside that window runs the double press
-; action instead (and nothing else), otherwise the held action is sent late and
-; holding keeps repeating as usual.
 HandleTriggers(p, now) {
     th := C.TrigThreshold / 255
     for side in ["R", "L"] {
         v := (side = "R" ? p.rt : p.lt) / 255
         t := S.trig[side]
         act := side = "R" ? C.TriggerR : C.TriggerL
-        dact := Trim(side = "R" ? C.DoubleR : C.DoubleL)
-        hasDbl := dact != "" && dact != "none"
-        if t.pend && now - t.pendT >= C.DoublePressMs {
-            t.pend := false
-            RunBinding(act, side "T")
-        }
         if v < th {
-            t.on := false, t.dbl := false
+            t.on := false
             continue
         }
         if !t.on {
             t.on := true, t.next := now + C.TrigDelayMs
-            if t.pend {
-                t.pend := false, t.dbl := true
-                RunBinding(dact, side "T double press")
-            } else if hasDbl {
-                t.pend := true, t.pendT := now
-            } else
-                RunBinding(act, side "T")
+            RunBinding(act, side "T")
             continue
         }
-        if t.dbl || t.pend
-            continue
         if now >= t.next {
             k := (v - th) / (1 - th)
             rate := C.TrigMinRate + (C.TrigMaxRate - C.TrigMinRate) * k

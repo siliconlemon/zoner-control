@@ -23,6 +23,7 @@ Cull photos in Zoner Studio X with an Xbox controller. An AutoHotkey v2 script t
 | B | Select (red) | 2 stars |
 | Y | Second (yellow) | 4 stars |
 | X | To Do (purple) | 3 stars |
+| R3 | Click the photo (zoom step, or fit when zoomed) | |
 | L3 | Clear color tag | |
 | Menu | Discard | Pause / resume |
 | LB / RB | Previous / next photo | RB: clear stars |
@@ -31,7 +32,6 @@ Cull photos in Zoner Studio X with an Xbox controller. An AutoHotkey v2 script t
 | View, tap | Second monitor + full screen, tap again to exit | |
 | Share | Full preview (Shift+Enter), tap again to exit | |
 | LT / RT | Zoom out / in | |
-| LT / RT double press | Click the photo (zoom step, or fit when zoomed) | |
 | Left stick | Scroll the list | |
 | Right stick | Pan the photo | |
 
