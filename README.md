@@ -36,7 +36,7 @@ Cull photos in Zoner Studio X with an Xbox controller. An AutoHotkey v2 script t
 | Right stick | Pan the photo | |
 
 > [!NOTE]
-> Discard is a star rating in Zoner, not a color tag. Pressing Menu again doesn't remove it, clear the stars with View + RB.
+> Discard is a star rating in Zoner, so it's removed with View + RB (clear stars).
 
 ## Install
 
