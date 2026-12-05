@@ -151,11 +151,11 @@ LoadConfig() {
     }
     ; Button bindings. Defaults: face buttons = color tags matching the button colors
     ; (X = To Do purple), View + face buttons = stars.
-    defB := Map("A", "tag3", "B", "tag1", "Y", "tag2", "X", "tag5", "R3", "star0", "L3", "tag0"
+    defB := Map("A", "tag3", "B", "tag1", "Y", "tag2", "X", "tag5", "L3", "tag0"
         , "Menu", "discard", "LB", "prev", "RB", "next"
         , "Up", "up", "Down", "down", "Left", "left", "Right", "right", "Share", "full_preview")
-    defL := Map("A", "star5", "Y", "star4", "X", "star3", "B", "star2", "R3", "star0", "Menu", "pause"
-        , "Left", "calibrate_list", "Right", "calibrate_photo", "L3", "none", "LB", "none", "RB", "none"
+    defL := Map("A", "star5", "Y", "star4", "X", "star3", "B", "star2", "Menu", "pause"
+        , "Left", "calibrate_list", "Right", "calibrate_photo", "L3", "none", "LB", "none", "RB", "star0"
         , "Up", "show_zoner", "Down", "hide_zoner", "Share", "none")
     C.Bind := Map(), C.Layer := Map()
     for name in BTN_ORDER {
