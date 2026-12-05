@@ -36,12 +36,16 @@ SetMouseDelay -1
 global INI_PATH  := A_ScriptDir "\ZonerControl.ini"
 global LOG_PATH  := A_ScriptDir "\ZonerControl.log"
 global TEST_PATH := A_ScriptDir "\ZonerControl_test.txt"
+global CAPTURE_KEY := "HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR"
+global CAPTURE_MARK := A_ScriptDir "\ZonerControl.capture"
 
 ; XInput button bit masks, by the names used in the INI
 global BTN := Map("Up", 0x0001, "Down", 0x0002, "Left", 0x0004, "Right", 0x0008
     , "Menu", 0x0010, "View", 0x0020, "L3", 0x0040, "R3", 0x0080
-    , "LB", 0x0100, "RB", 0x0200, "A", 0x1000, "B", 0x2000, "X", 0x4000, "Y", 0x8000)
-global BTN_ORDER := ["A", "B", "X", "Y", "LB", "RB", "L3", "R3", "Menu", "Up", "Down", "Left", "Right"]
+    , "LB", 0x0100, "RB", 0x0200, "A", 0x1000, "B", 0x2000, "X", 0x4000, "Y", 0x8000
+    , "Share", 0x10000)                            ; Share comes from GameInput, not XInput
+global BTN_ORDER := ["A", "B", "X", "Y", "LB", "RB", "L3", "R3", "Menu", "Up", "Down", "Left", "Right", "Share"]
+global ALL_BITS := 0x1FFFF
 
 ; Named actions that buttons can be bound to in the INI.
 ; [keys to send, target pane, repeats while held]
@@ -53,23 +57,26 @@ global ACTIONS := Map(
     , "discard", ["", "photo", 0]
     , "prev", ["{Left}", "photo", 1], "next", ["{Right}", "photo", 1]
     , "up", ["{Up}", "list", 1], "down", ["{Down}", "list", 1]
-    , "left", ["{Left}", "list", 1], "right", ["{Right}", "list", 1])
+    , "left", ["{Left}", "list", 1], "right", ["{Right}", "list", 1]
+    , "full_preview", ["+{Enter}", "photo", 0])
 ; "discard" takes its key from [Keys] Discard.
-; Special actions handled in code: zoom_in, zoom_out, toggle_display, pause,
+; Special actions handled in code: zoom_in, zoom_out, photo_click, toggle_display, pause,
 ; hide_zoner, show_zoner, calibrate_list, calibrate_photo, none.  Custom: key:<AHK send string>@photo|list
 
 global C := {}          ; settings, filled by LoadConfig()
 global XGetState := 0   ; XInputGetState function pointer
+global GI := 0          ; IGameInput (v4) for the Share button, 0 if not installed
 global LC := {main: 0, photo: 0, browser: 0, list: 0, t: 0}   ; layout cache (hwnds)
 global S := {paused: false, padIdx: -1, lastScan: -100000, prevB: 0, lastTick: A_TickCount
     , viewDown: false, viewUsed: false, viewT0: 0
     , rep: Map(), lsAcc: 0, lsOn: false
-    , trig: Map("L", {on: false, next: 0}, "R", {on: false, next: 0})
+    , trig: Map("L", {on: false, next: 0, pend: false, pendT: 0, dbl: false}
+              , "R", {on: false, next: 0, pend: false, pendT: 0, dbl: false})
     , drag: {state: 0, fx: 0, fy: 0, moved: 0, zero: 0, dirx: 1, diry: 0, rect: 0, cx: 0, cy: 0}
     , mouseHeld: false, savedCur: 0, lastSet: 0, lastMouseAct: 0
     , seenZoner: false, startTick: A_TickCount, lastWarn: Map()
     , sim: {b: 0, lt: 0, rt: 0, lx: 0, ly: 0, rx: 0, ry: 0}, testBusy: false, logBuf: []
-    , lastDownT: 0, lastDownX: -99999, lastDownY: -99999, lsCount: 0, hiddenWins: []}
+    , lastDownT: 0, lastDownX: -99999, lastDownY: -99999, lsCount: 0, hiddenWins: [], sysLast: 0}
 
 Init()
 
@@ -83,6 +90,8 @@ Init() {
     DllCall("winmm\timeBeginPeriod", "uint", 1)     ; lets SetTimer run near PollMs
     OnExit(Cleanup)
     InitXInput()
+    InitGameInput()
+    CaptureGuardOn()
     BuildTray()
     if !ProcessExist("zps.exe") {
         if FileExist(C.ZonerExe) {
@@ -110,6 +119,7 @@ LoadConfig() {
     C.RestoreCursor  := N("General", "RestoreCursor", 1)
     C.RestoreDelayMs := N("General", "RestoreDelayMs", 800)
     C.Icon           := R("General", "Icon", "ZonerControl_dark.ico")
+    C.NoCapture      := N("General", "PauseGameBarCapture", 1)
     C.DiscardKey     := R("Keys", "Discard", "{sc029}")
     C.ViewTapMs      := N("Timing", "ViewTapMs", 250)
     C.RepeatDelayMs  := N("Timing", "RepeatDelayMs", 400)
@@ -125,11 +135,13 @@ LoadConfig() {
     C.RS_Invert      := N("RightStick", "Invert", 0)
     C.RS_KickPx      := N("RightStick", "KickPx", 8)
     C.RS_EdgeMargin  := N("RightStick", "EdgeMarginPx", 40)
+    C.RS_Wrap        := N("RightStick", "PanWrap", 1)
     C.TrigThreshold  := N("Triggers", "Threshold", 40)
     C.ZoomMethod     := R("Triggers", "ZoomMethod", "wheel")
     C.TrigDelayMs    := N("Triggers", "RepeatDelayMs", 350)
     C.TrigMinRate    := N("Triggers", "MinRatePerSec", 3)
     C.TrigMaxRate    := N("Triggers", "MaxRatePerSec", 12)
+    C.DoublePressMs  := N("Triggers", "DoublePressMs", 250)
     C.UseCalibrated  := N("Points", "UseCalibrated", 0)
     C.Points := Map()
     for key in ["SingleList", "SinglePhoto", "DualList", "DualPhoto"] {
@@ -141,10 +153,10 @@ LoadConfig() {
     ; (X = To Do purple), View + face buttons = stars.
     defB := Map("A", "tag3", "B", "tag1", "Y", "tag2", "X", "tag5", "R3", "star0", "L3", "tag0"
         , "Menu", "discard", "LB", "prev", "RB", "next"
-        , "Up", "up", "Down", "down", "Left", "left", "Right", "right")
+        , "Up", "up", "Down", "down", "Left", "left", "Right", "right", "Share", "full_preview")
     defL := Map("A", "star5", "Y", "star4", "X", "star3", "B", "star2", "R3", "star0", "Menu", "pause"
         , "Left", "calibrate_list", "Right", "calibrate_photo", "L3", "none", "LB", "none", "RB", "none"
-        , "Up", "show_zoner", "Down", "hide_zoner")
+        , "Up", "show_zoner", "Down", "hide_zoner", "Share", "none")
     C.Bind := Map(), C.Layer := Map()
     for name in BTN_ORDER {
         C.Bind[name] := R("Buttons", name, defB.Has(name) ? defB[name] : "none")
@@ -152,6 +164,8 @@ LoadConfig() {
     }
     C.TriggerR := R("Triggers", "RT", "zoom_in")
     C.TriggerL := R("Triggers", "LT", "zoom_out")
+    C.DoubleR  := R("Triggers", "DoubleRT", "photo_click")
+    C.DoubleL  := R("Triggers", "DoubleLT", "photo_click")
 }
 
 ; INI helpers. Values may carry a trailing "; comment".
@@ -236,6 +250,7 @@ Lifecycle() {
 
 Cleanup(reason, code) {
     ReleaseAll("exit " reason)
+    CaptureGuardOff()
     DllCall("winmm\timeEndPeriod", "uint", 1)
     LogLine("=== ZonerControl exit (" reason ") ===")
     FlushLog()
@@ -312,6 +327,85 @@ InitXInput() {
     MsgBox "XInput could not be loaded, the controller cannot be read.", "ZonerControl", "Icon!"
 }
 
+; The Share button is not in XInput. Microsoft's GameInput redistributable
+; reports it (winget install Microsoft.GameInput). If it is not installed,
+; everything else still works and Share does nothing. The Xbox button is left
+; alone on purpose (it stays with Windows and Game Bar).
+InitGameInput() {
+    global GI
+    paths := []
+    try paths.Push(RTrim(RegRead("HKLM\SOFTWARE\Microsoft\GameInput", "RedistDir"), "\") "\GameInputRedist.dll")
+    paths.Push(A_WinDir "\System32\GameInputRedist.dll")
+    iid := Buffer(16)
+    DllCall("ole32\CLSIDFromString", "WStr", "{F2DAAE4C-4D21-4250-8953-4F791E6279AB}", "Ptr", iid)   ; IGameInput v4
+    for path in paths {
+        if !FileExist(path)
+            continue
+        h := DllCall("LoadLibrary", "Str", path, "Ptr")
+        fn := h ? DllCall("GetProcAddress", "Ptr", h, "AStr", "GameInputInitialize", "Ptr") : 0
+        if !fn
+            continue
+        ptr := 0
+        if DllCall(fn, "Ptr", iid, "Ptr*", &ptr, "Int") = 0 && ptr {
+            GI := ptr
+            ComCall(13, GI, "Int", 1, "Int")             ; EnableBackgroundInput(true)
+            LogLine("GameInput loaded (" path "), Share button available")
+            return
+        }
+    }
+    LogLine("GameInput redistributable not found, Share button unavailable")
+}
+
+; Windows' Game Bar takes a screenshot on every Share press. While ZonerControl
+; runs (and Share is usable), Game Bar capture is switched off and the previous
+; value is restored on exit. A marker file remembers the original value, so it
+; is restored even after a crash, on the next start or by uninstall.bat.
+
+CaptureGuardOn() {
+    if !C.NoCapture || !GI {
+        CaptureGuardOff()                             ; a leftover marker from a killed run
+        return
+    }
+    cur := 1
+    try cur := RegRead(CAPTURE_KEY, "AppCaptureEnabled")
+    if !FileExist(CAPTURE_MARK) {
+        if cur = 0 {
+            LogLine("Game Bar capture is already off, leaving it alone")
+            return
+        }
+        FileAppend cur, CAPTURE_MARK
+    }
+    try {
+        RegWrite 0, "REG_DWORD", CAPTURE_KEY, "AppCaptureEnabled"
+        LogLine("Game Bar capture paused while ZonerControl runs (was " FileRead(CAPTURE_MARK) ")")
+    }
+}
+
+CaptureGuardOff() {
+    if !FileExist(CAPTURE_MARK)
+        return
+    try {
+        orig := Integer(Trim(FileRead(CAPTURE_MARK)))
+        RegWrite orig, "REG_DWORD", CAPTURE_KEY, "AppCaptureEnabled"
+        FileDelete CAPTURE_MARK
+        LogLine("Game Bar capture restored to " orig)
+    }
+}
+
+; Returns GameInputSystemButtons: 1 = Guide (Xbox button), 2 = Share.
+ReadSystemButtons() {
+    if !GI
+        return 0
+    r := 0
+    if ComCall(4, GI, "UInt", 0x00200000, "Ptr", 0, "Ptr*", &r, "Int") != 0 || !r   ; GetCurrentReading(SystemButton)
+        return S.sysLast
+    b := 0
+    ComCall(21, r, "UInt*", &b, "Int")                  ; IGameInputReading::GetSystemButtonState
+    ComCall(2, r, "UInt")                               ; Release
+    S.sysLast := b
+    return b
+}
+
 ; Returns the current controller state, or 0 when there is none.
 PollPad() {
     static buf := Buffer(16, 0)
@@ -357,6 +451,16 @@ OnPadLost() {
 
 ; Real controller merged with simulated input from test mode.
 ReadController() {
+    p := ReadControllerXI()
+    if p {
+        sys := ReadSystemButtons()
+        if sys & 2
+            p.b |= BTN["Share"]
+    }
+    return p
+}
+
+ReadControllerXI() {
     real := PollPad()
     if !C.TestMode
         return real
@@ -394,8 +498,8 @@ Tick() {
         return
     }
     b := p.b
-    pressed := b & ~S.prevB & 0xFFFF
-    released := ~b & S.prevB & 0xFFFF
+    pressed := b & ~S.prevB & ALL_BITS
+    released := ~b & S.prevB & ALL_BITS
     S.prevB := b
     active := ZonerTargetActive()
     if (pressed || released)
@@ -465,6 +569,7 @@ RunBinding(act, label, repName := "") {
         case "show_zoner":      ShowZoner()
         case "zoom_in":         Zoom(true, label)
         case "zoom_out":        Zoom(false, label)
+        case "photo_click":     PhotoClick(label)
         case "calibrate_list":  Calibrate("List")
         case "calibrate_photo": Calibrate("Photo")
         default:
@@ -505,7 +610,7 @@ StopMotion(why) {
 }
 
 ReleaseAll(why) {
-    if S.drag.state || S.mouseHeld {
+    if S.drag.state = 1 || S.mouseHeld {
         Send "{LButton up}"
         LogLine("released left mouse button (" why ")")
     }
@@ -518,7 +623,8 @@ ReleaseAll(why) {
         }
     S.lsAcc := 0, S.lsOn := false
     S.rep := Map()
-    S.trig["L"].on := false, S.trig["R"].on := false
+    for side in ["L", "R"]
+        t := S.trig[side], t.on := false, t.pend := false, t.dbl := false
 }
 
 ; -----------------------------------------------------------------------------
@@ -757,7 +863,7 @@ MoveTo(x, y) {
 }
 
 CursorRestore() {
-    if !S.savedCur || S.drag.state || A_TickCount - S.lastMouseAct < C.RestoreDelayMs
+    if !S.savedCur || S.drag.state = 1 || A_TickCount - S.lastMouseAct < C.RestoreDelayMs
         return
     SetDpi()
     MouseGetPos &x, &y
@@ -796,21 +902,39 @@ Zoom(zoomIn, why) {
     WheelAt(pt, zoomIn, 1, why (zoomIn ? " zoom in" : " zoom out"))
 }
 
+; Triggers. With a double press binding, the first squeeze holds its action for
+; DoublePressMs: a second squeeze inside that window runs the double press
+; action instead (and nothing else), otherwise the held action is sent late and
+; holding keeps repeating as usual.
 HandleTriggers(p, now) {
     th := C.TrigThreshold / 255
     for side in ["R", "L"] {
         v := (side = "R" ? p.rt : p.lt) / 255
         t := S.trig[side]
         act := side = "R" ? C.TriggerR : C.TriggerL
+        dact := Trim(side = "R" ? C.DoubleR : C.DoubleL)
+        hasDbl := dact != "" && dact != "none"
+        if t.pend && now - t.pendT >= C.DoublePressMs {
+            t.pend := false
+            RunBinding(act, side "T")
+        }
         if v < th {
-            t.on := false
+            t.on := false, t.dbl := false
             continue
         }
         if !t.on {
             t.on := true, t.next := now + C.TrigDelayMs
-            RunBinding(act, side "T")
+            if t.pend {
+                t.pend := false, t.dbl := true
+                RunBinding(dact, side "T double press")
+            } else if hasDbl {
+                t.pend := true, t.pendT := now
+            } else
+                RunBinding(act, side "T")
             continue
         }
+        if t.dbl || t.pend
+            continue
         if now >= t.next {
             k := (v - th) / (1 - th)
             rate := C.TrigMinRate + (C.TrigMaxRate - C.TrigMinRate) * k
@@ -818,6 +942,26 @@ HandleTriggers(p, now) {
             RunBinding(act, side "T (held " Round(v * 100) "%)")
         }
     }
+}
+
+; A left click at the photo pane centre (Zoner: zoom in by a set amount, or
+; zoom to fit when already zoomed). Goes through SafeDown, so it can never join
+; a recent pan press into a double-click (which would leave the preview).
+PhotoClick(why) {
+    if S.drag.state = 1
+        EndDrag("click")
+    L := GetLayout()
+    pt := PanePoint(L, L.photo, "Photo")
+    if !pt || !PointOk(pt) {
+        Warn("click", why " -> no photo pane under the photo point, click skipped")
+        return
+    }
+    SaveCursor()
+    gx := pt.x, gy := pt.y
+    SafeDown(&gx, &gy, pt.rect)
+    Send "{LButton up}"
+    S.lastMouseAct := A_TickCount
+    LogLine(Format("{} -> click at {},{} ({}) over {}", why, gx, gy, pt.src, CtlDesc(pt.ctl)))
 }
 
 ; Left stick: scroll the photo list with the wheel, without touching the selection.
@@ -855,10 +999,21 @@ HandleLeftStick(p, dt) {
 ; Right stick: pan the photo with a left-button drag inside the photo pane.
 ; The button goes down only past the deadzone, the cursor always moves at least
 ; KickPx before release (never a plain click), and the cursor never leaves the pane.
+; At the pane edge it re-grabs on the far side and keeps going (PanWrap=1, the
+; default), or with PanWrap=0 stops (state 2) until the stick is centred again.
 HandleRightStick(p, dt) {
     v := StickVec(p.rx, p.ry, C.RS_Deadzone, C.RS_Curve)
     d := S.drag
     sgn := C.RS_Invert ? -1 : 1
+    if d.state = 2 {
+        if v.mag
+            d.zero := 0
+        else if ++d.zero >= 2 {
+            d.state := 0
+            LogLine("pan: stick centred, ready for the next pan")
+        }
+        return
+    }
     if !d.state {
         if !v.mag
             return
@@ -893,6 +1048,16 @@ HandleRightStick(p, dt) {
 DragStep(dx, dy) {
     d := S.drag, rc := d.rect, m := C.RS_EdgeMargin
     nx := d.fx + dx, ny := d.fy + dy
+    if (nx < rc.l + m || nx > rc.r - m || ny < rc.t + m || ny > rc.b - m) && !C.RS_Wrap {
+        ; Reached the pane edge: stop here and wait for the stick to be centred.
+        nx := Min(Max(nx, rc.l + m), rc.r - m), ny := Min(Max(ny, rc.t + m), rc.b - m)
+        MoveTo(Round(nx), Round(ny))
+        d.moved += Abs(nx - d.fx) + Abs(ny - d.fy)
+        d.fx := nx, d.fy := ny, d.moved := Max(d.moved, C.RS_KickPx)
+        EndDrag("edge reached")
+        d.state := 2, d.zero := 0
+        return
+    }
     if nx < rc.l + m || nx > rc.r - m || ny < rc.t + m || ny > rc.b - m {
         ; Reached the pane edge: let go and grab again on the far side of the
         ; centre, so the pan can keep going the same way.
@@ -931,7 +1096,7 @@ SafeDown(&x, &y, rc) {
 
 EndDrag(why) {
     d := S.drag
-    if !d.state
+    if d.state != 1
         return
     if d.moved < C.RS_KickPx
         DragStep(d.dirx * C.RS_KickPx, d.diry * C.RS_KickPx)

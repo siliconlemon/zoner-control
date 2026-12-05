@@ -13,26 +13,24 @@
        An existing INI there is kept, so your bindings survive updates.
     4. Creates a "ZonerControl" shortcut in the Start menu (and on the desktop
        with -Desktop).
-    5. Optionally turns off "open Game Bar with the Xbox button".
-    6. Shows the Start menu shortcut in Explorer so you can pin it to the
-       taskbar (Windows does not let scripts pin).
+    5. Optionally installs Microsoft GameInput (for the Share button).
+    6. Shows the Start menu shortcut in Explorer so you can pin it to Start
+       or the taskbar (Windows does not let scripts pin).
 
   Usage
     Double-click install.bat, or:
       powershell -ExecutionPolicy Bypass -File install.ps1 [-InstallDir <path>] [-Desktop] [-Yes]
-      powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
+    To remove it, double-click uninstall.bat (runs uninstall.ps1).
 
     -InstallDir   where to install (default %LOCALAPPDATA%\Programs\ZonerControl)
     -Desktop      also put a shortcut on the desktop
     -Yes          answer yes to every question (unattended)
-    -Uninstall    remove the shortcuts and the install folder
 #>
 [CmdletBinding()]
 param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\ZonerControl'),
     [switch]$Desktop,
-    [switch]$Yes,
-    [switch]$Uninstall
+    [switch]$Yes
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,18 +57,6 @@ function Stop-ZonerControl {
         Invoke-CimMethod -InputObject $p -MethodName Terminate | Out-Null
     }
     if ($procs) { Start-Sleep -Milliseconds 500 }
-}
-
-# ---------------------------------------------------------------- uninstall --
-if ($Uninstall) {
-    Say "Uninstalling $Name" Cyan
-    Stop-ZonerControl
-    foreach ($l in @($StartLnk, $DesktopLnk)) {
-        if (Test-Path $l) { Remove-Item $l -Force; Say "  Removed $l" }
-    }
-    if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force; Say "  Removed $InstallDir" }
-    Say "Done. If you pinned it to the taskbar, unpin it there." Green
-    return
 }
 
 Say "ZonerControl installer" Cyan
@@ -171,6 +157,20 @@ if ($Ahk) {
     Say "  AutoHotkey v2 $((Get-Item $Ahk).VersionInfo.ProductVersion): $Ahk" Green
 }
 
+# ------------------------------------------------ 3b. GameInput (Share button) --
+# XInput does not report the Share button. Microsoft's GameInput
+# redistributable does. Optional: everything else works without it.
+$giRedist = Join-Path $env:windir 'System32\GameInputRedist.dll'
+if (Test-Path $giRedist) {
+    Say "  Microsoft GameInput: installed" Green
+} elseif (Ask "Install Microsoft GameInput? Only needed for the Share button (asks for admin rights)") {
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        winget install -e --id Microsoft.GameInput --accept-package-agreements --accept-source-agreements
+    } else {
+        Say "  winget is not available. Install 'Microsoft GameInput' later to use the Share button." Yellow
+    }
+}
+
 # ------------------------------------------------------------- 4. files --
 Copy-Item (Join-Path $Source 'ZonerControl.ahk') $InstallDir -Force
 Copy-Item (Join-Path $Source 'ZonerControl.ico') $InstallDir -Force
@@ -208,25 +208,16 @@ function New-Shortcut([string]$Path) {
 New-Shortcut $StartLnk
 if ($Desktop) { New-Shortcut $DesktopLnk }
 
-# ------------------------------------------------------------ 6. Game Bar --
-$gbKey = 'HKCU:\Software\Microsoft\GameBar'
-$gbVal = (Get-ItemProperty $gbKey -Name UseNexusForGameBarEnabled -ErrorAction SilentlyContinue).UseNexusForGameBarEnabled
-if ($gbVal -ne 0) {
-    if (Ask "Stop the Xbox button on the controller from opening Game Bar?") {
-        if (-not (Test-Path $gbKey)) { New-Item $gbKey -Force | Out-Null }
-        Set-ItemProperty $gbKey -Name UseNexusForGameBarEnabled -Value 0 -Type DWord
-        Say "  Game Bar no longer opens from the Xbox button" Green
-    }
-}
-
-# ---------------------------------------------------- 7. pin and start --
-Say ""
+# ---------------------------------------------------- 6. pin and start --
 Say "Done." Cyan
-Say "To pin it to the taskbar: in the Explorer window that opens, right-click ZonerControl,"
-Say "choose 'Show more options' if needed, then 'Pin to taskbar'."
-Say "(Or open Start, type ZonerControl, right-click it, Pin to taskbar.)"
+Say ""
+Say "To pin ZonerControl to the start menu or taskbar:" Cyan
+Say "In the Explorer window that opens, right-click ZonerControl, choose 'Show more options'"
+Say "if needed, then 'Pin to Start' or 'Pin to taskbar'."
+Say "(Or open Start, type ZonerControl, right-click it, Pin to Start or Pin to taskbar.)"
 Start-Process explorer.exe "/select,`"$StartLnk`""
 
+Say ""
 if (Ask "Start Zoner Studio with ZonerControl now?") {
     Start-Process -FilePath $Ahk -ArgumentList ('"' + $Script + '"') -WorkingDirectory $InstallDir
 }

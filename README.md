@@ -30,7 +30,9 @@ Cull photos in Zoner Studio X with an Xbox controller. An AutoHotkey v2 script t
 | D-pad | Move the selection in the list | Up / Down: restore / minimize Zoner |
 | D-pad Left / Right | | Save the list / photo point (fallback) |
 | View, tap | Second monitor + full screen, tap again to exit | |
+| Share | Full preview (Shift+Enter), tap again to exit | |
 | LT / RT | Zoom out / in | |
+| LT / RT double press | Click the photo (zoom step, or fit when zoomed) | |
 | Left stick | Scroll the list | |
 | Right stick | Pan the photo | |
 
@@ -39,10 +41,20 @@ Cull photos in Zoner Studio X with an Xbox controller. An AutoHotkey v2 script t
 1. Install [Zoner Studio](https://www.zoner.com/).
 2. Download this repo and run `install.bat`.
 
-The installer finds Zoner, uses an installed AutoHotkey v2 or downloads the portable one, and adds a **ZonerControl** shortcut to the Start menu. Right-click it to pin it to the taskbar. `uninstall.bat` removes everything again.
+The installer finds Zoner, uses an installed AutoHotkey v2 or downloads the portable one, and adds a **ZonerControl** shortcut to the Start menu. Right-click it to pin it to the taskbar. It can also install Microsoft GameInput, which is only needed for the Share button. `uninstall.bat` (or `uninstall.ps1`) removes everything again.
 
 ## License
 
 MIT License ([@siliconlemon](https://github.com/siliconlemon)), see [LICENSE](LICENSE) for full text.
 
 Not affiliated with Zoner or Microsoft.
+
+## Troubleshooting
+
+If the left stick stops scrolling the photo list, or the triggers and the right stick stop acting on the photo (for example after a Zoner update), tell ZonerControl where the panes are by hand:
+
+1. Put the mouse over the photo list. In the single monitor layout that is the filmstrip, in the second monitor layout the thumbnail grid. Hold **View** and press **D-pad Left**.
+2. Put the mouse over the middle of the photo. Hold **View** and press **D-pad Right**.
+3. If you use both layouts, repeat both steps in the other one. Each layout keeps its own spots.
+
+The spots are saved under `[Points]` in `ZonerControl.ini` and are only used when the automatic detection can't find the panes. Set `UseCalibrated=1` to always use them, or delete the lines to forget them.
