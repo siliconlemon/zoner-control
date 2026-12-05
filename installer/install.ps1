@@ -8,7 +8,7 @@
     2. Uses an installed AutoHotkey v2 if there is one. Otherwise downloads the
        latest portable AutoHotkey v2 from autohotkey.com into the install folder
        (no admin rights, nothing registered system-wide).
-    3. Copies ZonerControl.ahk, ZonerControl.ini and ZonerControl.ico to the
+    3. Copies ZonerControl.ahk, ZonerControl.ini and ZonerControl.ico from src to the
        install folder and points the INI at the detected Zoner.
        An existing INI there is kept, so your bindings survive updates.
     4. Creates a "ZonerControl" shortcut in the Start menu (and on the desktop
@@ -19,8 +19,8 @@
 
   Usage
     Double-click install.bat, or:
-      powershell -ExecutionPolicy Bypass -File install.ps1 [-InstallDir <path>] [-Desktop] [-Yes]
-    To remove it, double-click uninstall.bat (runs uninstall.ps1).
+      powershell -ExecutionPolicy Bypass -File installer\install.ps1 [-InstallDir <path>] [-Desktop] [-Yes]
+    To remove it, double-click uninstall.bat (runs installer\uninstall.ps1).
 
     -InstallDir   where to install (default %LOCALAPPDATA%\Programs\ZonerControl)
     -Desktop      also put a shortcut on the desktop
@@ -35,7 +35,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Name       = 'ZonerControl'
-$Source     = $PSScriptRoot
+$Source     = Join-Path (Split-Path $PSScriptRoot -Parent) 'src'
 $StartLnk   = Join-Path ([Environment]::GetFolderPath('Programs')) "$Name.lnk"
 $DesktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "$Name.lnk"
 $AhkZipUrl  = 'https://www.autohotkey.com/download/ahk-v2.zip'
@@ -107,7 +107,7 @@ Say "  Zoner Studio: $Zps" Green
 $files = 'ZonerControl.ahk', 'ZonerControl.ini', 'ZonerControl.ico'
 foreach ($f in $files) {
     if (-not (Test-Path (Join-Path $Source $f))) {
-        Say "Missing $f next to install.ps1. Put all installer files in one folder." Red
+        Say "Missing src\$f. Keep the repo folders together." Red
         exit 1
     }
 }

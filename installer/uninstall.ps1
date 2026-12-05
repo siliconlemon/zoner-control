@@ -12,7 +12,7 @@
 
   Usage
     Double-click uninstall.bat, or:
-      powershell -ExecutionPolicy Bypass -File uninstall.ps1 [-InstallDir <path>]
+      powershell -ExecutionPolicy Bypass -File installer\uninstall.ps1 [-InstallDir <path>]
 
     -InstallDir   the folder it was installed to (default %LOCALAPPDATA%\Programs\ZonerControl)
 #>

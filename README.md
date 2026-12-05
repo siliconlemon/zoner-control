@@ -13,7 +13,7 @@ Cull photos in Zoner Studio X with an Xbox controller. An AutoHotkey v2 script t
 - Left stick scrolls the photo list without changing the selection, right stick pans the zoomed photo, triggers zoom.
 - Only active while Zoner is in front. Everywhere else the controller behaves normally.
 - Starts Zoner, exits when Zoner closes, survives the controller disconnecting.
-- All bindings, deadzones and speeds live in `ZonerControl.ini`.
+- All bindings, deadzones and speeds live in `src/ZonerControl.ini` (installed copy: `%LOCALAPPDATA%\Programs\ZonerControl\ZonerControl.ini`).
 
 ## Controls
 
@@ -41,7 +41,7 @@ Cull photos in Zoner Studio X with an Xbox controller. An AutoHotkey v2 script t
 1. Install [Zoner Studio](https://www.zoner.com/).
 2. Download this repo and run `install.bat`.
 
-The installer finds Zoner, uses an installed AutoHotkey v2 or downloads the portable one, and adds a **ZonerControl** shortcut to the Start menu. Right-click it to pin it to the taskbar. It can also install Microsoft GameInput, which is only needed for the Share button. `uninstall.bat` (or `uninstall.ps1`) removes everything again.
+The installer finds Zoner, uses an installed AutoHotkey v2 or downloads the portable one, and adds a **ZonerControl** shortcut to the Start menu. Right-click it to pin it to the taskbar. It can also install Microsoft GameInput, which is only needed for the Share button. `uninstall.bat` removes everything again.
 
 ## License
 
