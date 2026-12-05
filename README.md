@@ -41,14 +41,6 @@ Cull photos in Zoner Studio X with an Xbox controller. An AutoHotkey v2 script t
 
 The installer finds Zoner, uses an installed AutoHotkey v2 or downloads the portable one, and adds a **ZonerControl** shortcut to the Start menu. Right-click it to pin it to the taskbar. `uninstall.bat` removes everything again.
 
-## Pricing
-
-This project is open-source and free, forever.
-
-## Contributions
-
-Open to issues and pull requests. If you've got a cool idea, improvement suggestion, or a weird edge case, let me know.
-
 ## License
 
 MIT License ([@siliconlemon](https://github.com/siliconlemon)), see [LICENSE](LICENSE) for full text.
