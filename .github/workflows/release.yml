@@ -1,0 +1,26 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch tag message
+        run: git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+      - name: Zip
+        run: |
+          dir="ZonerControl-$GITHUB_REF_NAME"
+          mkdir "$dir"
+          cp -r install.bat uninstall.bat installer src README.md LICENSE "$dir"
+          zip -r "$dir.zip" "$dir"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "ZonerControl-$GITHUB_REF_NAME.zip" --notes-from-tag
