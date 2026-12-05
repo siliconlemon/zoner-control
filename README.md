@@ -47,8 +47,7 @@ The installer finds Zoner, uses an installed AutoHotkey v2 or downloads the port
 
 ## License
 
-MIT License, see [LICENSE](LICENSE) for full text.\
-Not affiliated with Zoner or Microsoft.
+MIT License, see [LICENSE](LICENSE) for full text. Not affiliated with Zoner or Microsoft.
 
 ## Troubleshooting
 
