@@ -25,7 +25,7 @@ Cull photos in Zoner Studio X with an Xbox controller. An AutoHotkey v2 script t
 | X | To Do (purple) | 3 stars |
 | R3 | Click the photo (zoom step, or fit when zoomed) | |
 | L3 | Clear color tag | |
-| Menu | Discard (Zamítnuto) | Pause / resume |
+| Menu | Discard | Pause / resume |
 | LB / RB | Previous / next photo | RB: clear stars |
 | D-pad | Move the selection in the list | Up / Down: restore / minimize Zoner |
 | D-pad Left / Right | | Save the list / photo point (fallback) |
@@ -36,7 +36,7 @@ Cull photos in Zoner Studio X with an Xbox controller. An AutoHotkey v2 script t
 | Right stick | Pan the photo | |
 
 > [!NOTE]
-> Discard (Zamítnuto) is a star rating in Zoner, not a color tag. Pressing Menu again doesn't remove it, clear the stars with View + RB.
+> Discard is a star rating in Zoner, not a color tag. Pressing Menu again doesn't remove it, clear the stars with View + RB.
 
 ## Install
 
